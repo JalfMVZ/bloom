@@ -255,9 +255,15 @@ const Dock = memo(function Dock() {
 	const [popupBottom, setPopupBottom] = useState(56);
 	const pinnedItemsRef = useRef<AppInfo[]>([]);
 	const handleAppClickRef = useRef<(app: AppInfo) => void>(() => {});
-	const [scale, setScale] = useState(() =>
+	// Fork: the dock has its own size (bloom-dock-scale); it falls back to bloom-scale.
+	const [globalScale, setGlobalScale] = useState(() =>
 		parseFloat(localStorage.getItem("bloom-scale") || "1.0")
 	);
+	const [dockScale, setDockScale] = useState<number | null>(() => {
+		const v = parseFloat(localStorage.getItem("bloom-dock-scale") || "");
+		return Number.isFinite(v) ? v : null;
+	});
+	const scale = dockScale ?? globalScale;
 	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
 
 	useEffect(() => {
@@ -437,7 +443,12 @@ const Dock = memo(function Dock() {
 			if (extrasPosition) setDockExtrasPosition(extrasPosition);
 
 			const scaleVal = getVal("bloom-scale");
-			if (scaleVal !== null) setScale(parseFloat(scaleVal));
+			if (scaleVal !== null) setGlobalScale(parseFloat(scaleVal));
+			const dockScaleVal = getVal("bloom-dock-scale");
+			if (dockScaleVal !== null) {
+				const v = parseFloat(dockScaleVal);
+				setDockScale(Number.isFinite(v) ? v : null);
+			}
 
 			const pinned = await invoke<AppInfo[]>("load_pinned_apps");
 			setPinnedApps(pinned.map((a) => ({ ...a, is_pinned: true })));
@@ -514,7 +525,11 @@ const Dock = memo(function Dock() {
 		"bloom-dock-adaptive": setDockAdaptive,
 		"bloom-dock-task-view": setDockTaskView,
 		"bloom-start-icon": setStartIcon,
-		"bloom-scale": setScale,
+		"bloom-scale": (value) => setGlobalScale(parseFloat(String(value)) || 1),
+		"bloom-dock-scale": (value) => {
+			const v = parseFloat(String(value));
+			setDockScale(Number.isFinite(v) ? v : null);
+		},
 		"bloom-language": {
 			set: (value) => setLocale(resolveLanguage(String(value))),
 			defaultValue: "system"

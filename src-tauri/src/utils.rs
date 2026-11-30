@@ -1279,6 +1279,15 @@ pub fn get_bloom_scale(_app: &tauri::AppHandle) -> f64 {
         .unwrap_or(1.0)
 }
 
+/// Fork: the dock can have its own size (`bloom-dock-scale`); without it the
+/// dock follows `bloom-scale` like upstream.
+pub fn get_dock_scale(app: &tauri::AppHandle) -> f64 {
+    get_setting_str(app, "bloom-dock-scale")
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|s| (0.6..=1.5).contains(s))
+        .unwrap_or_else(|| get_bloom_scale(app))
+}
+
 /// Read any string value from the settings cache. Returns None if the key is absent.
 pub fn get_setting_str(_app: &tauri::AppHandle, key: &str) -> Option<String> {
     let cache = crate::state::SETTINGS_CACHE.get()?;
