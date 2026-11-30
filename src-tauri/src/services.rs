@@ -747,6 +747,11 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                     let fft = planner.plan_fft_forward(FFT_SIZE);
 
                     let mut last_device_check = std::time::Instant::now();
+                    // Fork battery fix: an FFT window completes ~90 times a second and each
+                    // emit makes the webview re-render. Cap UI updates at ~30 fps and skip
+                    // frames whose bands did not visibly move; the frontend springs smooth it.
+                    let mut last_viz_emit = std::time::Instant::now();
+                    let mut last_viz_sent = [0.0f32; 5];
                     loop {
                         std::thread::sleep(std::time::Duration::from_millis(32));
                         // Fork game mode: while a fullscreen app (game) is in front,
@@ -911,12 +916,23 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                             output[band_idx] = output[band_idx].clamp(0.18, 1.0);
                                             prev_values[band_idx] = output[band_idx];
                                         }
-                                        let _ = app_handle.emit(
-                                            "audio-visualization",
-                                            AudioVisualizationData {
-                                                frequencies: output.to_vec(),
-                                            },
-                                        );
+                                        let moved = output
+                                            .iter()
+                                            .zip(last_viz_sent.iter())
+                                            .any(|(a, b)| (a - b).abs() > 0.02);
+                                        if moved
+                                            && last_viz_emit.elapsed()
+                                                >= std::time::Duration::from_millis(33)
+                                        {
+                                            last_viz_emit = std::time::Instant::now();
+                                            last_viz_sent.copy_from_slice(&output[..5]);
+                                            let _ = app_handle.emit(
+                                                "audio-visualization",
+                                                AudioVisualizationData {
+                                                    frequencies: output.to_vec(),
+                                                },
+                                            );
+                                        }
                                         buffer_pos = 0;
                                     }
                                 }
