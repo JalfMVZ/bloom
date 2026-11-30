@@ -256,15 +256,7 @@ fn main() {
                 NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
             }
 
-            // Update check on startup (non-blocking). Always runs so the UI can
-            // show an update badge; auto-install only happens when the user
-            // enabled it and the release has aged past the rollout gate.
-            {
-                let app_handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    updater::run_startup_check(app_handle).await;
-                });
-            }
+            // Fork: no startup update check (updates come from rebuilding the fork).
 
             let window = app.get_webview_window("main").unwrap();
             // tao rebuilds the extended style from its own flags whenever one
@@ -393,7 +385,7 @@ fn main() {
             trigger_app_scan();
             let tx = setup_system_worker(app.handle().clone());
             let _ = COMMAND_SENDER.set(tx.clone());
-            services::setup_keyboard_hook(app.handle().clone());
+            // Fork: no global low-level keyboard hook (it only served Win+1..9).
             setup_taskbar_hook();
             setup_audio_visualization(app.handle().clone());
             setup_settings_watcher(app.handle().clone());

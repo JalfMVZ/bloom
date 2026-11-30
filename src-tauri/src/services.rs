@@ -749,6 +749,11 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                     let mut last_device_check = std::time::Instant::now();
                     loop {
                         std::thread::sleep(std::time::Duration::from_millis(32));
+                        // Fork game mode: while a fullscreen app (game) is in front,
+                        // poll the loopback capture at ~2 Hz instead of ~30 Hz.
+                        if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+                            std::thread::sleep(std::time::Duration::from_millis(468));
+                        }
 
                         if last_device_check.elapsed().as_secs() >= 2 {
                             last_device_check = std::time::Instant::now();
@@ -1287,6 +1292,10 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                     }
                 }
                 std::thread::sleep(std::time::Duration::from_millis(64));
+                // Fork game mode: ~1 Hz while a fullscreen app (game) is in front.
+                if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(936));
+                }
             }
         }
     });
@@ -1309,6 +1318,21 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
             Err(_) => 50,
         };
         CURRENT_BRIGHTNESS.store(last_brightness, Ordering::Relaxed);
+        // Fork fix: the UI may ask for the brightness before this thread has read
+        // it (and then shows the 50% placeholder until the next change). Push the
+        // real value once it is known; repeat after the windows finish loading.
+        let _ = handle_brightness.emit(
+            "brightness-change",
+            BrightnessChangeEvent { brightness: last_brightness },
+        );
+        {
+            let h = handle_brightness.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                let brightness = CURRENT_BRIGHTNESS.load(Ordering::Relaxed);
+                let _ = h.emit("brightness-change", BrightnessChangeEvent { brightness });
+            });
+        }
         // Brightness keys are handled by Windows or the firmware, so follow the
         // resulting changes as they happen; the overlay then appears at once.
         // Changes Bloom made itself (its slider) are skipped like the poll did.
@@ -2718,6 +2742,10 @@ fn update_main_interaction(
 fn setup_top_edge_watchdog(app_handle: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(TOP_EDGE_POLL_MS));
+        // Fork game mode: the notch is hidden in fullscreen; poll at ~2 Hz.
+        if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(460));
+        }
         if CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) || SHUTTING_DOWN.load(Ordering::Relaxed) {
             continue;
         }
@@ -2964,6 +2992,10 @@ fn update_dock_interaction(
 fn setup_dock_edge_watchdog(app_handle: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(BOTTOM_EDGE_POLL_MS));
+        // Fork game mode: the dock is hidden in fullscreen; poll at ~2 Hz.
+        if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(460));
+        }
         if CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) || SHUTTING_DOWN.load(Ordering::Relaxed) {
             continue;
         }

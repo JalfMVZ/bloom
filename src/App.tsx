@@ -2621,7 +2621,13 @@ function App() {
 
 	// Poll system metrics for status widgets
 	useEffect(() => {
+		// Fork game mode: skip polling while a fullscreen app hides the notch.
+		let gameMode = false;
+		const unlistenGameMode = listen<boolean>("visibility-change", (event) => {
+			gameMode = !event.payload;
+		});
 		const fetchMetrics = () => {
+			if (gameMode) return;
 			invoke<number>("get_cpu_usage")
 				.then(setCpuUsage)
 				.catch((e) => console.warn("CPU:", e));
@@ -2640,7 +2646,10 @@ function App() {
 		};
 		fetchMetrics();
 		const interval = setInterval(fetchMetrics, 3000);
-		return () => clearInterval(interval);
+		return () => {
+			clearInterval(interval);
+			unlistenGameMode.then((fn) => fn());
+		};
 	}, []);
 
 	// Listen for brightness changes

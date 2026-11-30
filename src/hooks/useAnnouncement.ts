@@ -45,6 +45,9 @@ function readCached(): Announcement | null {
 }
 
 function fetchAnnouncement(): Promise<Announcement | null> {
+	// Fork: no outbound requests. Announcements from the upstream server are disabled.
+	const announcementsDisabled: boolean = true;
+	if (announcementsDisabled) return Promise.resolve(null);
 	if (!inflight) {
 		inflight = (async () => {
 			const controller = new AbortController();
